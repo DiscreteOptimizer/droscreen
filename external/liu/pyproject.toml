@@ -1,0 +1,14 @@
+[project]
+name = "liu-facility-screen"
+version = "0.1.0"
+description = "Screening tests of the paper on the facility location models of Liu, Saldanha-da-Gama, Wang, Mao (IJOC 2022)"
+requires-python = ">=3.10"
+dependencies = [
+    "gurobipy==13.0.3",  # current release, as for the test bed (the authors report Gurobi 9.1.2)
+    "numpy>=1.26,<2",  # authors' scripts use `from numpy import *`, which shadows max() under numpy 2
+    "openpyxl>=3.1",
+    "xlsxwriter>=3.1",
+]
+
+[tool.uv]
+package = false

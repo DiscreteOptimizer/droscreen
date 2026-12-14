@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "droscreen: screening tests for the value of a distributionally robust solution"
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/DiscreteOptimizer/droscreen"
+abstract: >-
+  Tests that decide from a few stochastic solves whether the nominal (sample average) decision can be
+  retained, should be replaced by a candidate, or can be improved by a distributionally robust decision,
+  with an exact worst case over Kolmogorov-Smirnov bands, the facility location test bed, the adapters for
+  two published applications, and all results and evaluation scripts of the computational study of the
+  article "The Value of Information and the Distributionally Robust Solution".
+keywords:
+  - distributionally robust optimization
+  - stochastic programming
+  - value of information
+  - Kolmogorov-Smirnov ambiguity set
+authors:
+  - family-names: Aigner
+    given-names: Kevin-Martin
+    affiliation: "Friedrich-Alexander-Universität Erlangen-Nürnberg"
+  - family-names: Betz
+    given-names: Martin
+    affiliation: "Friedrich-Alexander-Universität Erlangen-Nürnberg"
+  - family-names: Rösel
+    given-names: Florian
+    affiliation: "Friedrich-Alexander-Universität Erlangen-Nürnberg"
+  - family-names: Weidner
+    given-names: Lars
+    affiliation: "Friedrich-Alexander-Universität Erlangen-Nürnberg"

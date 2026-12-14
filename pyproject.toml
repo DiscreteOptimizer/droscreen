@@ -1,0 +1,46 @@
+[project]
+name = "droscreen"
+version = "1.0.0"
+description = "Tests that decide from stochastic solves whether a distributionally robust problem needs to be solved"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+authors = [
+    { name = "Kevin-Martin Aigner" },
+    { name = "Martin Betz" },
+    { name = "Florian Rösel" },
+    { name = "Lars Weidner" },
+]
+keywords = ["distributionally robust optimization", "stochastic programming", "value of information"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Intended Audience :: Science/Research",
+]
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+]
+
+[project.optional-dependencies]
+# Test bed of the paper: the robust solves and all runs of the paper use Gurobi (commercial; free
+# academic licenses). HiGHS solves the test bed LPs/MIPs without Gurobi, except the reference robust
+# solve of the pipeline.
+gurobi = ["gurobipy==13.0.3"]
+highs = ["highspy>=1.7"]
+analysis = ["matplotlib>=3.8"]
+test = ["pytest>=8"]
+
+[project.urls]
+Repository = "https://github.com/DiscreteOptimizer/droscreen"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/droscreen"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,4 @@
+screen ap_I20_J10_K3 NumericFocus 3
+snbd ap_I20_J10_K3 NumericFocus 3
+screen ap_I20_J50_K5 NumericFocus 3
+snbd ap_I20_J50_K5 NumericFocus 3

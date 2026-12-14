@@ -1,0 +1,23 @@
+# Python and uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.egg-info/
+
+# Gurobi licenses and logs
+gurobi.lic
+*.lic
+gurobi.env
+gurobi.log
+
+# Third-party code and tools installed by the setup scripts
+external/azema/upstream/
+external/azema/opt/
+external/azema/julia_depot/
+external/liu/upstream/
+
+# Run logs
+logs/

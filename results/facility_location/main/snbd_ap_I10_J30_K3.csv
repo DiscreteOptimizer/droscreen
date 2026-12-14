@@ -1,0 +1,2 @@
+instance,status,limit,RP_hat,DRP_ub,DRP_lb,y_R,iters,solver_time,wall_time,s_gap1,w_gap1,s_gap01,w_gap01
+ap_I10_J30_K3,timelimit,3600.0,7902810.402838707,1956004661.4873185,3361925.757578891,,1,1.0145862102508545,3600.131561039947,inf,inf,inf,inf
