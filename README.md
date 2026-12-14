@@ -1,5 +1,7 @@
 # droscreen
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25191481.svg)](https://doi.org/10.5281/zenodo.25191481)
+
 Screening tests for the value of a distributionally robust solution, and the code, data and results of the
 computational study of the article
 
@@ -113,7 +115,14 @@ this repository and is downloaded by the setup scripts at the commits used in th
 
 ## Citation
 
-Please cite the article and this software; `CITATION.cff` holds the software metadata.
+Please cite the article and this software. Version 1.0.0, the version used in the article, is archived on
+Zenodo:
+
+> M. Betz, F. Rösel. *droscreen: screening tests for the value of a distributionally robust solution*,
+> version 1.0.0. Zenodo, 2026. https://doi.org/10.5281/zenodo.25191481
+
+The DOI https://doi.org/10.5281/zenodo.25191480 always points to the latest version. `CITATION.cff` holds
+the software metadata.
 
 ## License
 

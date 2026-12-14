@@ -3,6 +3,15 @@ message: "If you use this software, please cite it as below."
 type: software
 title: "droscreen: screening tests for the value of a distributionally robust solution"
 version: 1.0.0
+doi: 10.5281/zenodo.25191481
+date-released: "2026-12-14"
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25191481
+    description: "Version 1.0.0"
+  - type: doi
+    value: 10.5281/zenodo.25191480
+    description: "All versions (concept DOI)"
 license: MIT
 repository-code: "https://github.com/DiscreteOptimizer/droscreen"
 abstract: >-
