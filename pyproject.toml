@@ -7,10 +7,8 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 authors = [
-    { name = "Kevin-Martin Aigner" },
     { name = "Martin Betz" },
     { name = "Florian Rösel" },
-    { name = "Lars Weidner" },
 ]
 keywords = ["distributionally robust optimization", "stochastic programming", "value of information"]
 classifiers = [

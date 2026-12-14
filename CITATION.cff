@@ -17,15 +17,11 @@ keywords:
   - value of information
   - Kolmogorov-Smirnov ambiguity set
 authors:
-  - family-names: Aigner
-    given-names: Kevin-Martin
-    affiliation: "Friedrich-Alexander-Universität Erlangen-Nürnberg"
   - family-names: Betz
     given-names: Martin
     affiliation: "Friedrich-Alexander-Universität Erlangen-Nürnberg"
+    orcid: "https://orcid.org/0009-0001-8810-7229"
   - family-names: Rösel
     given-names: Florian
     affiliation: "Friedrich-Alexander-Universität Erlangen-Nürnberg"
-  - family-names: Weidner
-    given-names: Lars
-    affiliation: "Friedrich-Alexander-Universität Erlangen-Nürnberg"
+    orcid: "https://orcid.org/0000-0003-3583-9925"
