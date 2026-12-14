@@ -13,8 +13,12 @@ reweighted master problems and computes worst cases and bounds.
 
 **Deviation from the authors' code.** The KL master problem of the authors declares the auxiliary
 variable `thermal_fuel_cost_KL[s] >= 0`. This truncates the dual term at zero and overstates the KL worst
-case. The reference KL solve here (`master_KL_exact` in `screen_uc.jl`) uses the same master with that
-variable free; everything else is the authors' code.
+case. The reference KL solve here (`master_KL_exact` in `screen_uc.jl`) builds the authors' master and removes
+that lower bound; everything else is the authors' code.
+
+`screen_uc.jl` calls the authors' functions and does not copy their code. The worst-case evaluation of a fixed
+first stage (`scenario_costs`) is an own formulation of the dispatch problem of the model; the stochastic solve
+under a reweighted law supplies its own master rows and cut callback to the authors' Benders loop.
 
 ## Files
 
@@ -52,3 +56,14 @@ INSTANCES=external/azema/instances_6bus.txt TAG=6bus \
 
 The paths `../screen_uc.jl` assume the default `AZ_REPO=external/azema/upstream`. Each run must start in
 the authors' repository root, since their parser reads `Data/` relative to it.
+
+## Reproducibility of the stored results
+
+The runs in `results/unit_commitment` were made with an earlier version of `screen_uc.jl` that evaluated a
+fixed first stage with a different but equivalent dispatch model. Rerunning with this version gives the same
+nominal solution, the same `DEEV(x_hat)` (relative differences below 1e-10), the same reference robust solution
+and the same first-round bounds. Later rounds and the `DDS` bounds can differ slightly, since rounding-level
+differences in the scenario costs change the path of the degenerate restricted master problems and of the MIP
+solves. In a check on 20 runs (6-bus with S = 10, batch 1, and two IEEE 118 runs) the largest difference was
+1.3e-3 of `RP(hat P)`, in a `DDS` lower bound, and all decisions agreed except that one IEEE 118 run reached the
+same decision (replace at 0.1 percent) one round later.

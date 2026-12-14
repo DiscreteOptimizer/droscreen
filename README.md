@@ -88,7 +88,7 @@ and decisions do not depend on the machine (up to solver tolerances); times do.
 | Group | Software | Command |
 |---|---|---|
 | Test bed, 320 runs | Python, Gurobi 13.0.3 | `MODE=main sbatch --array=1-320 jobs/testbed.sbatch` (also `MODE=round0`, `MODE=ordered`), or `bash jobs/run_testbed_local.sh main <outdir>` |
-| Unit commitment, 2 x 162 runs | Julia 1.11.5, Gurobi 12.0.2 | see `external/azema/README.md` |
+| Unit commitment, 2 x 162 runs | Julia 1.11.5, Gurobi 12.0.2 | see `external/azema/README.md` (also on small differences to the stored runs) |
 | Facility location, 26 instances | Python, Gurobi 13.0.3 | see `external/liu/README.md` |
 
 A single test bed run:

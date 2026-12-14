@@ -8,7 +8,8 @@ Adapters that apply the tests to the distributionally robust facility location m
 
 using the authors' code and data, https://github.com/INFORMSJoC/2021.0129 (MIT license), at commit
 `028143e`. Their code is not part of this repository; `setup.sh` clones it, and the adapters import the
-authors' routines unchanged.
+authors' routines unchanged. Parts of `dds_liu.py` follow the formulation of the authors' separation problem
+(`SP_MICP`); the authors' MIT license is reproduced in `LICENSE-upstream`.
 
 ## Files
 

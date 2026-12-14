@@ -7,7 +7,7 @@
 #
 # For a ambiguity set P with nominal law \hat P (uniform weights) the script computes
 #   x_hat      nominal (SAA) decision, solved with the authors' Benders code (UC.risk_neutral)
-#   DEEV(x)    worst-case expected cost of a fixed first stage, from S recourse LPs
+#   DEEV(x)    worst-case expected cost of a fixed first stage, from S dispatch LPs (scenario_costs)
 #   p1         a worst-case law of x_hat
 #   x1, RP(p1) stochastic solve at p1 (authors' Benders code, reweighted master and cuts)
 # and the bounds of Proposition fast-screen:
@@ -39,62 +39,60 @@ const GAP = parse(Float64, get(ENV, "AZ_GAP", "0.1"))   # in percent; authors' d
 """
     scenario_costs(inst, fs, S, batch; force=1.0) -> Vector{Float64}
 
-Total cost (fixed + first-stage dispatch + recourse) of first stage `fs` in each of the S
-training scenarios, from the primal model of the authors' out-of-sample evaluation.
+Total cost of the first stage `fs` in each of the S training scenarios of `batch`: the commitment cost
+(no-load, start-up and shut-down costs of `fs`) plus the cost of an optimal dispatch,
+
+    min   sum_{g,t} c_g q[g,t] + sum_{b,t} (c_shed shed[b,t] + c_curt curt[b,t])
+    s.t.  q[g,t] = power_ref[g,t]                                   first-stage units g <= N1
+          Pmin_g on[g,t] <= q[g,t] <= Pmax_g on[g,t]                 all units
+          f[l,t] = B_l (θ[from(l),t] - θ[to(l),t]),  |f[l,t]| <= Fmax_l   DC lines
+          sum_{g at b} q[g,t] + shed[b,t] - curt[b,t] + (flow into b) - (flow out of b) = d[b,t] - force w_s[b,t]
+
+with the wind forecast error w_s of scenario s at the wind buses (the recourse problem of Azéma et al.). Only
+the right-hand sides of the balance rows change between scenarios.
 """
 function scenario_costs(inst, fs, S, batch; force=1.0)
-    T = inst.TimeHorizon
-    names = keys(inst.Thermalunits)
-    units = inst.Thermalunits
-    model = UC.initializeJuMPModel()
-    set_silent(model)
-    @variable(model, is_on[u in names, t in 0:T], Bin)
-    JuMP.fix.(is_on, fs.is_on; force=true)
-    @variable(model, start_up[u in names, t in 1:T], Bin)
-    JuMP.fix.(start_up, fs.start_up; force=true)
-    @variable(model, start_down[u in names, t in 1:T], Bin)
-    JuMP.fix.(start_down, fs.start_down; force=true)
-    @variable(model, thermal_fuel_cost >= 0)
-    @variable(model, thermal_fixed_cost >= 0)
-    @variable(model, thermal_cost >= 0)
-    Buses = 1:size(inst.Next)[1]
-    @variable(model, power_shedding[b in Buses, t in 0:T] >= 0)
-    @variable(model, power_curtailement[b in Buses, t in 0:T] >= 0)
-    UC.thermal_unit_commit_constraints(model, inst)
-    @constraint(model, thermal_cost >= thermal_fuel_cost)
-    Lines = inst.Lines
-    @variable(model, θ[b in Buses, t in 1:T])
-    @variable(model, flow[l in 1:length(Lines), t in 1:T])
-    @constraint(model, [l in Lines, t in 1:T], flow[l.id, t] <= l.Fmax)
-    @constraint(model, [l in Lines, t in 1:T], flow[l.id, t] >= -l.Fmax)
-    @constraint(model, [l in Lines, t in 1:T], flow[l.id, t] == l.B12 * (θ[l.b1, t] - θ[l.b2, t]))
-    @variable(model, power[u in names, t in 0:T] >= 0)
-    @constraint(model, [i in 1:inst.N1, t in 1:T], power[i, t] == fs.power_ref[i, t+1])
-    @constraint(model, [u in units; u.InitialPower != nothing], power[u.name, 0] == u.InitialPower)
-    @constraint(model, [u in units, t in 0:T], power[u.name, t] >= u.MinPower * is_on[u.name, t])
-    @constraint(model, [u in units, t in 0:T], power[u.name, t] <= u.MaxPower * is_on[u.name, t])
-    @variable(model, ξ[b in Buses, t in 1:T])
-    @constraint(model, thermal_fuel_cost >= sum(u.LinearTerm * power[u.name, t] for u in units for t in 1:T) +
-        sum(UC.SHEDDING_COST * power_shedding[b, t] + UC.CURTAILEMENT_COST * power_curtailement[b, t] for b in Buses for t in 1:T))
-    @constraint(model, [t in 1:T, b in Buses],
-        sum(power[u.name, t] for u in units if u.Bus == b) + power_shedding[b, t] - power_curtailement[b, t] +
-        sum(flow[l.id, t] for l in Lines if l.b2 == b) - sum(flow[l.id, t] for l in Lines if l.b1 == b) ==
-        inst.Demandbus[b][t] - force * ξ[b, t])
-    @objective(model, Min, thermal_fixed_cost + thermal_cost)
+    T, units, lines = inst.TimeHorizon, inst.Thermalunits, inst.Lines
+    G, B, L = length(units), length(inst.Next), length(lines)
+    on(g, t) = fs.is_on[g, t + 1]                       # fs holds periods 0..T in columns 1..T+1
+    commitment = sum(units[g].ConstTerm * on(g, t) + units[g].StartUpCost * fs.start_up[g, t] +
+                     units[g].StartDownCost * fs.start_down[g, t] for g in 1:G for t in 1:T)
 
-    u0 = inst.uncertainty
-    scen = inst.Training_set[batch][1:S]
+    lp = UC.initializeJuMPModel()
+    set_silent(lp)
+    @variable(lp, q[1:G, 1:T])
+    @variable(lp, shed[1:B, 1:T] >= 0)
+    @variable(lp, curt[1:B, 1:T] >= 0)
+    @variable(lp, θ[1:B, 1:T])
+    @variable(lp, f[1:L, 1:T])
+    for g in 1:G, t in 1:T
+        @constraint(lp, q[g, t] >= units[g].MinPower * on(g, t))
+        @constraint(lp, q[g, t] <= units[g].MaxPower * on(g, t))
+        g <= inst.N1 && @constraint(lp, q[g, t] == fs.power_ref[g, t + 1])
+    end
+    for (k, l) in enumerate(lines), t in 1:T
+        @constraint(lp, f[k, t] == l.B12 * (θ[l.b1, t] - θ[l.b2, t]))
+        @constraint(lp, -l.Fmax <= f[k, t] <= l.Fmax)
+    end
+    into(b, t) = sum(f[k, t] for (k, l) in enumerate(lines) if l.b2 == b; init=zero(AffExpr))
+    out_of(b, t) = sum(f[k, t] for (k, l) in enumerate(lines) if l.b1 == b; init=zero(AffExpr))
+    generation(b, t) = sum(q[g, t] for g in 1:G if units[g].Bus == b; init=zero(AffExpr))
+    @constraint(lp, balance[b in 1:B, t in 1:T],
+                generation(b, t) + shed[b, t] - curt[b, t] + into(b, t) - out_of(b, t) == 0)
+    @objective(lp, Min, sum(units[g].LinearTerm * q[g, t] for g in 1:G for t in 1:T) +
+                        sum(UC.SHEDDING_COST * shed[b, t] + UC.CURTAILEMENT_COST * curt[b, t] for b in 1:B for t in 1:T))
+
+    w = inst.uncertainty
     costs = zeros(S)
-    for (k, s) in enumerate(scen)
-        for b in Buses, t in 1:T
-            JuMP.fix(ξ[b, t], 0.0)
-        end
+    for (k, s) in enumerate(inst.Training_set[batch][1:S])
+        net = [inst.Demandbus[b][t] for b in 1:B, t in 1:T]
         for (j, b) in enumerate(inst.BusWind), t in 1:T
-            JuMP.fix(ξ[b, t], u0.dev[t] * u0.forecast[j][t] * u0.error[j][t, s])
+            net[b, t] -= force * w.dev[t] * w.forecast[j][t] * w.error[j][t, s]
         end
-        optimize!(model)
-        termination_status(model) == MOI.OPTIMAL || error("recourse LP not optimal in scenario $s")
-        costs[k] = objective_value(model)
+        set_normalized_rhs.(balance, net)
+        optimize!(lp)
+        termination_status(lp) == MOI.OPTIMAL || error("dispatch LP not optimal in scenario $s")
+        costs[k] = commitment + objective_value(lp)
     end
     return costs
 end
@@ -214,60 +212,78 @@ dds_master(set, Qs, S, ρ) = set == "KL" ? kelley_kl(Qs, UC.compute_radius_KL(S,
 
 worst(set, Q, S, ρ) = set == "KL" ? kl_worst(Q, UC.compute_radius_KL(S, ρ)) : avar_worst(Q, ρ)
 
-# ---------------------------------------------------------------- reweighted stochastic solve with the authors' Benders code
-function weighted_options(p)
-    S = length(p)
-    master = function (instance; silent=true, ρ=0, S::Int64)
+# ---------------------------------------------------------------- stochastic solve under a law p with the authors' Benders code
+# The authors' Benders loop (UC.benders via UC.Options) needs a master problem and a cut callback. For the law
+# p on the S scenarios both follow from the extensive form
+#     min  fixed + dispatch + sum_s p_s sum_t fuel[s, t]   s.t. fuel[s, t] >= recourse cost of scenario s, period t,
+# with the authors' initial master (variables, unit commitment constraints) and their scenario cuts.
+
+"Master problem under the law p: the authors' initial master plus the objective rows of the extensive form."
+function weighted_master(p)
+    return function (instance; silent=true, ρ=0, S::Int64)
         m = UC.initialize_master_problem(instance; silent=silent, S=S)
-        T = instance.TimeHorizon
-        @constraint(m, m[:thermal_cost] >= sum(p[s] * m[:thermal_fuel_cost][s, t] for t in 1:T for s in 1:S))
+        fuel, T = m[:thermal_fuel_cost], instance.TimeHorizon
+        expected_fuel = @expression(m, sum(p[s] * fuel[s, t] for t in 1:T for s in 1:S))
+        @constraint(m, m[:thermal_cost] >= expected_fuel)
         @constraint(m, m[:obj] >= m[:thermal_fixed_cost] + m[:thermal_cost] + m[:dispatch_first_stage])
         return m
     end
-    add_cut = function (cb_data, options, master_pb, oracle_pb, instance, Time_subproblem, solution_x; force, S, batch=1, gap, ρ=0.0)
-        T = instance.TimeHorizon
-        N2 = instance.N - instance.N1
-        thermal_cost_val = callback_value(cb_data, master_pb[:thermal_cost])
-        fixed_val = callback_value(cb_data, master_pb[:thermal_fixed_cost])
-        disp_val = callback_value(cb_data, master_pb[:dispatch_first_stage])
-        prod_val = callback_value.(cb_data, master_pb[:prod_tot_first_stage])
-        Pmin, Pmax = UC.get_limit_power_solution(instance, solution_x)
-        @objective(oracle_pb, Max, sum(oracle_pb[:μₘᵢₙ][i, t] * Pmin[i, t] - oracle_pb[:μₘₐₓ][i, t] * Pmax[i, t] for i in 1:N2 for t in 1:T) +
-                                   sum(oracle_pb[:network_cost][t] for t in 1:T))
-        cp = [options.second_stage(instance, options, oracle_pb, prod_val, Pmin, Pmax; batch=batch, scenario=s, force=force) for s in 1:S]
-        push!(Time_subproblem, [cp[s].computation_time for s in 1:S])
-        rec = sum(p[s] * sum(cp[s].objective_value) for s in 1:S)
-        if fixed_val + disp_val + rec >= (1 + 0.01 * gap / 100) * (fixed_val + disp_val + thermal_cost_val)
-            options._add_optimality_cuts(cb_data, master_pb, instance, cp; S=S)
-        end
-        return fixed_val + disp_val + rec, [cp[s].objective_value for s in 1:S]
+end
+
+"""Recourse results of all S scenarios for the incumbent x (commitment) with first-stage production prod:
+the dual recourse LP of the authors' oracle, whose objective depends on the power bounds of x, is set up once
+and then solved per scenario by the authors' second-stage routine."""
+function scenario_recourse(options, oracle, instance, x, prod; batch, force, S)
+    Pmin, Pmax = UC.get_limit_power_solution(instance, x)
+    μlo, μhi, net = oracle[:μₘᵢₙ], oracle[:μₘₐₓ], oracle[:network_cost]
+    T, flexible = instance.TimeHorizon, instance.N - instance.N1
+    bound_terms = sum(μlo[i, t] * Pmin[i, t] - μhi[i, t] * Pmax[i, t] for i in 1:flexible for t in 1:T)
+    @objective(oracle, Max, bound_terms + sum(net[t] for t in 1:T))
+    return [options.second_stage(instance, options, oracle, prod, Pmin, Pmax; batch=batch, scenario=s, force=force)
+            for s in 1:S]
+end
+
+"""Cut callback under the law p. It returns the cost of the incumbent and its scenario recourse costs, and adds the
+authors' scenario cuts when the master underestimates that cost by more than the relative tolerance gap / 1e4
+(the acceptance rule of the authors' Benders code, with the expectation taken under p)."""
+function weighted_cut(p)
+    return function (cb_data, options, master, oracle, instance, times, x; force, S, batch=1, gap, ρ=0.0)
+        cbval(name) = callback_value(cb_data, master[name])
+        first_stage = cbval(:thermal_fixed_cost) + cbval(:dispatch_first_stage)
+        master_cost = first_stage + cbval(:thermal_cost)
+        prod = callback_value.(cb_data, master[:prod_tot_first_stage])
+        res = scenario_recourse(options, oracle, instance, x, prod; batch=batch, force=force, S=S)
+        push!(times, [r.computation_time for r in res])
+        cost = first_stage + sum(p[s] * sum(res[s].objective_value) for s in 1:S)
+        cost >= (1 + 0.01 * gap / 100) * master_cost && options._add_optimality_cuts(cb_data, master, instance, res; S=S)
+        return cost, [r.objective_value for r in res]
     end
+end
+
+"""Options of the authors' Benders code for the stochastic problem under p: their risk-neutral options with the
+master, the cut callback and the reported expected fuel cost replaced."""
+function weighted_options(p)
+    S = length(p)
     getvals = function (instance, master_pb, S, cb_data, on, up, down, tcs)
         v = UC.get_value_variables_SP(instance, master_pb, S, cb_data, on, up, down, tcs)
         N, T = instance.N, instance.TimeHorizon
-        idx = N * (T + 1) + 2 * N * T + 2          # position of thermal_cost in get_variables_SP
+        idx = N * (T + 1) + 2 * N * T + 2          # position of thermal_cost in UC.get_variables_SP
         v[idx] = sum(p[s] * sum(tcs[s]) for s in 1:S)
         return v
     end
     rn = UC.risk_neutral
-    return UC.Options("weighted_SP", master, rn.oracle_problem, rn.second_stage, add_cut, rn._add_optimality_cuts,
-                      rn.get_variables, getvals, rn.compute_uncertainty, rn.results_second_stage, rn.compute_radius)
+    return UC.Options("weighted_SP", weighted_master(p), rn.oracle_problem, rn.second_stage, weighted_cut(p),
+                      rn._add_optimality_cuts, rn.get_variables, getvals, rn.compute_uncertainty,
+                      rn.results_second_stage, rn.compute_radius)
 end
 
 # ---------------------------------------------------------------- reference KL solve without the sign restriction
 # The authors' master_KL_problem declares thermal_fuel_cost_KL[s] >= 0, which truncates the dual term
-# alpha*(exp((Z_s-beta)/alpha)-1) at zero and overstates the KL worst case. The reference solve below uses
-# the same master with that variable free. Everything else (cuts, radius, Benders loop) is the authors' code.
+# alpha*(exp((Z_s-beta)/alpha)-1) at zero and overstates the KL worst case. The reference solve uses their
+# master with that lower bound removed; everything else (cuts, radius, Benders loop) is the authors' code.
 function master_KL_exact(instance; silent=true, ρ=0, S::Int64)
-    model = UC.initialize_master_problem(instance; silent=silent, S=S)
-    T = instance.TimeHorizon
-    @variable(model, thermal_fuel_cost_KL[s in 1:S])
-    @constraint(model, model[:thermal_cost] >= sum(thermal_fuel_cost_KL[s] for s in 1:S) / S)
-    @variable(model, α >= 0)
-    @variable(model, β)
-    UC.thermal_unit_commit_constraints(model, instance)
-    @constraint(model, [s in 1:S], thermal_fuel_cost_KL[s] >= sum(model[:thermal_fuel_cost][s, t] for t in 1:T) - β)
-    @constraint(model, model[:obj] >= model[:thermal_fixed_cost] + model[:dispatch_first_stage] + model[:thermal_cost] + β + α * ρ)
+    model = UC.master_KL_problem(instance; silent=silent, ρ=ρ, S=S)
+    delete_lower_bound.(model[:thermal_fuel_cost_KL])
     return model
 end
 const KL_exact = let k = UC.KL
